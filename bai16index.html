@@ -1,0 +1,538 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Bài Lab 16: Bộ đếm tương tác</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg: #0f0f11;
+      --surface: #18181c;
+      --surface2: #222228;
+      --border: #2e2e38;
+      --text: #e8e8f0;
+      --muted: #5a5a72;
+      --pos: #3fcf8e;
+      --pos-dim: #0d3d25;
+      --neg: #f26666;
+      --neg-dim: #3d1010;
+      --zero: #6e6e8a;
+      --fast: #9b7cf8;
+      --fast-dim: #2b1f4d;
+      --radius: 12px;
+      --mono: 'DM Mono', monospace;
+      --sans: 'DM Sans', sans-serif;
+    }
+
+    body {
+      font-family: var(--sans);
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 2rem;
+    }
+
+    .app {
+      width: 100%;
+      max-width: 420px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    /* Header */
+    .header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .header h1 {
+      font-family: var(--mono);
+      font-size: 11px;
+      font-weight: 500;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+    .badge {
+      font-family: var(--mono);
+      font-size: 10px;
+      padding: 3px 8px;
+      border-radius: 20px;
+      border: 1px solid var(--border);
+      color: var(--muted);
+    }
+
+    /* Main display */
+    .display-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 2.5rem 2rem 2rem;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      position: relative;
+      overflow: hidden;
+      transition: border-color 0.35s;
+    }
+    .display-card::before {
+      content: '';
+      position: absolute;
+      top: 0; left: 0; right: 0;
+      height: 2px;
+      background: var(--accent-color, var(--zero));
+      transition: background 0.35s;
+      border-radius: var(--radius) var(--radius) 0 0;
+    }
+    .display-card.pos { border-color: var(--pos-dim); --accent-color: var(--pos); }
+    .display-card.neg { border-color: var(--neg-dim); --accent-color: var(--neg); }
+
+    #counter {
+      font-family: var(--mono);
+      font-size: 80px;
+      font-weight: 400;
+      line-height: 1;
+      color: var(--zero);
+      transition: color 0.3s, transform 0.1s;
+      user-select: none;
+    }
+    #counter.pos { color: var(--pos); }
+    #counter.neg { color: var(--neg); }
+    #counter.bump { transform: scale(1.12); }
+
+    .counter-label {
+      font-size: 12px;
+      color: var(--muted);
+      font-family: var(--mono);
+      letter-spacing: 0.06em;
+    }
+
+    /* Stats row */
+    .stats {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      gap: 8px;
+    }
+    .stat {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 12px 14px;
+    }
+    .stat-label {
+      font-size: 10px;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      color: var(--muted);
+      margin-bottom: 4px;
+      font-family: var(--mono);
+    }
+    .stat-val {
+      font-size: 20px;
+      font-family: var(--mono);
+      color: var(--text);
+    }
+
+    /* Buttons */
+    .btn-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+    .btn {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 13px 16px;
+      font-family: var(--sans);
+      font-size: 14px;
+      font-weight: 500;
+      border-radius: var(--radius);
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      cursor: pointer;
+      transition: background 0.15s, transform 0.1s, border-color 0.15s;
+      white-space: nowrap;
+    }
+    .btn:hover { background: var(--surface2); border-color: #444; }
+    .btn:active { transform: scale(0.96); }
+    .btn svg { flex-shrink: 0; }
+
+    .btn-inc { border-color: var(--pos-dim); color: var(--pos); }
+    .btn-inc:hover { background: var(--pos-dim); }
+    .btn-dec { border-color: var(--neg-dim); color: var(--neg); }
+    .btn-dec:hover { background: var(--neg-dim); }
+    .btn-fast {
+      grid-column: span 2;
+      border-color: var(--fast-dim);
+      color: var(--fast);
+    }
+    .btn-fast:hover { background: var(--fast-dim); }
+    .btn-reset { grid-column: span 2; color: var(--muted); }
+
+    /* Step control */
+    .step-control {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 14px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .step-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .step-row span:first-child {
+      font-size: 12px;
+      color: var(--muted);
+      font-family: var(--mono);
+      letter-spacing: 0.06em;
+    }
+    #step-out {
+      font-family: var(--mono);
+      font-size: 14px;
+      color: var(--fast);
+    }
+    input[type=range] {
+      width: 100%;
+      accent-color: var(--fast);
+      cursor: pointer;
+    }
+
+    /* Toggle */
+    .toggle-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 12px 16px;
+    }
+    .toggle-label {
+      font-size: 13px;
+      color: var(--text);
+    }
+    .toggle-label small {
+      display: block;
+      font-size: 11px;
+      color: var(--muted);
+      margin-top: 1px;
+    }
+    .toggle {
+      width: 40px; height: 22px;
+      border-radius: 11px;
+      background: var(--border);
+      border: none;
+      cursor: pointer;
+      position: relative;
+      transition: background 0.2s;
+      flex-shrink: 0;
+    }
+    .toggle.on { background: var(--pos); }
+    .toggle::after {
+      content: '';
+      position: absolute;
+      left: 3px; top: 3px;
+      width: 16px; height: 16px;
+      border-radius: 50%;
+      background: #fff;
+      transition: left 0.2s;
+    }
+    .toggle.on::after { left: 21px; }
+
+    /* History */
+    .history-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      overflow: hidden;
+    }
+    .history-header {
+      padding: 10px 16px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .history-header span {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      color: var(--muted);
+      font-family: var(--mono);
+    }
+    .history-header button {
+      font-size: 11px;
+      color: var(--muted);
+      background: none;
+      border: none;
+      cursor: pointer;
+      font-family: var(--mono);
+    }
+    .history-header button:hover { color: var(--text); }
+    .history-list {
+      max-height: 150px;
+      overflow-y: auto;
+    }
+    .history-list::-webkit-scrollbar { width: 4px; }
+    .history-list::-webkit-scrollbar-track { background: transparent; }
+    .history-list::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+    .h-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 8px 16px;
+      font-size: 13px;
+      font-family: var(--mono);
+      border-bottom: 1px solid var(--border);
+      animation: slideIn 0.2s ease;
+    }
+    .h-item:last-child { border-bottom: none; }
+    .h-action { color: var(--muted); }
+    .h-right { display: flex; gap: 12px; align-items: center; }
+    .h-delta { font-weight: 500; }
+    .h-delta.pos { color: var(--pos); }
+    .h-delta.neg { color: var(--neg); }
+    .h-val { color: var(--text); }
+    .h-empty {
+      padding: 24px 16px;
+      text-align: center;
+      font-size: 12px;
+      color: var(--muted);
+      font-family: var(--mono);
+    }
+
+    @keyframes slideIn {
+      from { opacity: 0; transform: translateY(-6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    /* Shake animation for blocked action */
+    @keyframes shake {
+      0%,100% { transform: translateX(0); }
+      20% { transform: translateX(-6px); }
+      40% { transform: translateX(6px); }
+      60% { transform: translateX(-4px); }
+      80% { transform: translateX(4px); }
+    }
+    .shake { animation: shake 0.35s ease; }
+  </style>
+</head>
+<body>
+<div class="app">
+
+  <div class="header">
+    <h1>Bộ đếm // Lab 16</h1>
+    <div class="badge" id="ops-badge">0 thao tác</div>
+  </div>
+
+  <div class="display-card zero" id="display-card">
+    <div id="counter">0</div>
+    <div class="counter-label">giá trị hiện tại</div>
+  </div>
+
+  <div class="stats">
+    <div class="stat">
+      <div class="stat-label">Cao nhất</div>
+      <div class="stat-val" id="s-max">0</div>
+    </div>
+    <div class="stat">
+      <div class="stat-label">Thấp nhất</div>
+      <div class="stat-val" id="s-min">0</div>
+    </div>
+    <div class="stat">
+      <div class="stat-label">Trung bình</div>
+      <div class="stat-val" id="s-avg">0</div>
+    </div>
+  </div>
+
+  <div class="btn-grid">
+    <button class="btn btn-dec" id="btn-dec">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="5" y1="12" x2="19" y2="12"/></svg>
+      Giảm (−1)
+    </button>
+    <button class="btn btn-inc" id="btn-inc">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+      Tăng (+1)
+    </button>
+    <button class="btn btn-fast" id="btn-fast">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+      Tăng nhanh (+<span id="fast-label">10</span>)
+    </button>
+    <button class="btn btn-reset" id="btn-reset">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 .49-4.95"/></svg>
+      Đặt lại
+    </button>
+  </div>
+
+  <div class="step-control">
+    <div class="step-row">
+      <span>BƯỚC NHẢY NHANH</span>
+      <span id="step-out">10</span>
+    </div>
+    <input type="range" id="step-range" min="2" max="100" value="10" step="1">
+  </div>
+
+  <div class="toggle-row">
+    <div class="toggle-label">
+      Cho phép giá trị âm
+      <small>Bật để giảm xuống dưới 0</small>
+    </div>
+    <button class="toggle" id="toggle-neg" aria-label="Bật/tắt cho phép âm"></button>
+  </div>
+
+  <div class="history-card">
+    <div class="history-header">
+      <span>Lịch sử</span>
+      <button id="btn-clear-hist">Xóa</button>
+    </div>
+    <div class="history-list" id="history-list">
+      <div class="h-empty">Chưa có thao tác nào</div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+  // ── State ──
+  let count = 0;
+  let allowNeg = false;
+  let step = 10;
+  let ops = 0;
+  let histMax = 0, histMin = 0;
+  let sumAll = 0, cntAll = 0;
+  const history = [];
+
+  // ── Elements ──
+  const counterEl   = document.getElementById('counter');
+  const cardEl      = document.getElementById('display-card');
+  const opsBadge    = document.getElementById('ops-badge');
+  const fastLabel   = document.getElementById('fast-label');
+  const histList    = document.getElementById('history-list');
+  const stepOut     = document.getElementById('step-out');
+  const stepRange   = document.getElementById('step-range');
+  const toggleNeg   = document.getElementById('toggle-neg');
+
+  // ── UI update ──
+  function updateCounter(delta, label) {
+    counterEl.classList.remove('pos', 'neg', 'bump');
+    cardEl.classList.remove('pos', 'neg', 'zero');
+    void counterEl.offsetWidth; // reflow
+
+    counterEl.textContent = count;
+    counterEl.classList.add('bump');
+    setTimeout(() => counterEl.classList.remove('bump'), 140);
+
+    if (count > 0)      { counterEl.classList.add('pos'); cardEl.classList.add('pos'); }
+    else if (count < 0) { counterEl.classList.add('neg'); cardEl.classList.add('neg'); }
+    else                { cardEl.classList.add('zero'); }
+
+    if (delta !== null) {
+      ops++;
+      histMax = Math.max(histMax, count);
+      histMin = Math.min(histMin, count);
+      sumAll += count; cntAll++;
+      history.unshift({ label, delta, val: count });
+      if (history.length > 30) history.pop();
+      renderHistory();
+    }
+
+    document.getElementById('s-max').textContent = histMax;
+    document.getElementById('s-min').textContent = histMin;
+    document.getElementById('s-avg').textContent = cntAll ? (sumAll / cntAll).toFixed(1) : '0';
+    opsBadge.textContent = ops + ' thao tác';
+  }
+
+  function renderHistory() {
+    if (!history.length) {
+      histList.innerHTML = '<div class="h-empty">Chưa có thao tác nào</div>';
+      return;
+    }
+    histList.innerHTML = history.map(h => {
+      const sign = h.delta > 0 ? '+' : '';
+      const cls  = h.delta > 0 ? 'pos' : 'neg';
+      return `<div class="h-item">
+        <span class="h-action">${h.label}</span>
+        <span class="h-right">
+          <span class="h-delta ${cls}">${sign}${h.delta}</span>
+          <span class="h-val">${h.val}</span>
+        </span>
+      </div>`;
+    }).join('');
+  }
+
+  function shakeCard() {
+    cardEl.classList.remove('shake');
+    void cardEl.offsetWidth;
+    cardEl.classList.add('shake');
+    setTimeout(() => cardEl.classList.remove('shake'), 400);
+  }
+
+  // ── Events ──
+  document.getElementById('btn-inc').addEventListener('click', () => {
+    count++;
+    updateCounter(1, 'Tăng (+1)');
+  });
+
+  document.getElementById('btn-dec').addEventListener('click', () => {
+    if (!allowNeg && count <= 0) { shakeCard(); return; }
+    count--;
+    updateCounter(-1, 'Giảm (−1)');
+  });
+
+  document.getElementById('btn-fast').addEventListener('click', () => {
+    count += step;
+    updateCounter(step, `Tăng nhanh (+${step})`);
+  });
+
+  document.getElementById('btn-reset').addEventListener('click', () => {
+    count = 0; ops = 0; histMax = 0; histMin = 0; sumAll = 0; cntAll = 0;
+    history.length = 0;
+    renderHistory();
+    updateCounter(null, null);
+  });
+
+  document.getElementById('btn-clear-hist').addEventListener('click', () => {
+    history.length = 0;
+    renderHistory();
+  });
+
+  stepRange.addEventListener('input', () => {
+    step = parseInt(stepRange.value);
+    stepOut.textContent = step;
+    fastLabel.textContent = step;
+  });
+
+  toggleNeg.addEventListener('click', () => {
+    allowNeg = !allowNeg;
+    toggleNeg.classList.toggle('on', allowNeg);
+  });
+
+  // Keyboard shortcuts
+  document.addEventListener('keydown', e => {
+    if (e.key === 'ArrowUp')   { document.getElementById('btn-inc').click(); }
+    if (e.key === 'ArrowDown') { document.getElementById('btn-dec').click(); }
+    if (e.key === 'ArrowRight'){ document.getElementById('btn-fast').click(); }
+    if (e.key === 'r' || e.key === 'R') { document.getElementById('btn-reset').click(); }
+  });
+
+  // ── Init ──
+  updateCounter(null, null);
+</script>
+</body>
+</html>
